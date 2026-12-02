@@ -56,12 +56,19 @@ const LongActionsController = inject('storeAppOptions')(({storeAppOptions}) => {
     let showTimer = null;
 
     const closePreloader = () => {
+        if (showTimer) {
+            clearTimeout(showTimer);
+            showTimer = null;
+        }
         if (loadMask && loadMask.el) {
             f7.dialog.close(loadMask.el);
         }
     };
 
     const showLoadMask = (title, immediately = false) => {
+        if (window.Common && Common.Gateway && Common.Gateway.isFullSdkLoadFailed && Common.Gateway.isFullSdkLoadFailed()) {
+            return loadMask;
+        }
         if (showTimer) {
             clearTimeout(showTimer);
             showTimer = null;
@@ -71,8 +78,11 @@ const LongActionsController = inject('storeAppOptions')(({storeAppOptions}) => {
             loadMask = f7.dialog.preloader(title);
         } else {
             showTimer = setTimeout(() => {
-                loadMask = f7.dialog.preloader(title);
                 showTimer = null;
+                if (window.Common && Common.Gateway && Common.Gateway.isFullSdkLoadFailed && Common.Gateway.isFullSdkLoadFailed()) {
+                    return;
+                }
+                loadMask = f7.dialog.preloader(title);
             }, 300);
         }
         return loadMask; 

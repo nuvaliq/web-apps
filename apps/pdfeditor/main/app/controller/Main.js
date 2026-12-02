@@ -608,16 +608,48 @@ define([
             },
 
             onProcessMouse: function(data) {
-                if (data.type == 'mouseup') {
-                    var e = document.getElementById('editor_sdk');
-                    if (e) {
-                        var r = Common.Utils.getBoundingClientRect(e);
-                        this.api.OnMouseUp(
-                            data.x - r.left,
-                            data.y - r.top
-                        );
-                    }
+                if (!data || typeof data !== 'object' || data.type !== 'mouseup' ||
+                    !Number.isFinite(data.x) || !Number.isFinite(data.y) || !this.api) {
+                    return;
                 }
+
+                if (!document.getElementById('editor_sdk') || typeof AscCommon === 'undefined' ||
+                    !AscCommon || typeof AscCommon.Window_OnMouseUp !== 'function' ||
+                    !AscCommon.global_mouseEvent || !AscCommon.MouseUpLock) {
+                    return;
+                }
+
+                var mouse = AscCommon.global_mouseEvent;
+                var sender = mouse.Sender;
+                if (mouse.IsLocked !== true || !sender ||
+                    (typeof sender.onpointerup !== 'function' && typeof sender.onmouseup !== 'function') ||
+                    AscCommon.MouseUpLock.MouseUpLockedSend !== false) {
+                    return;
+                }
+
+                var event = {
+                    type: 'mouseup',
+                    pointerType: 'mouse',
+                    buttons: 0,
+                    button: mouse.Button,
+                    clientX: data.x,
+                    clientY: data.y,
+                    target: sender,
+                    srcElement: sender,
+                    altKey: !!mouse.AltKey,
+                    shiftKey: !!mouse.ShiftKey,
+                    ctrlKey: !!mouse.CtrlKey,
+                    metaKey: false,
+                    preventDefault: function() {}
+                };
+
+                // The SDK ignores event coordinates when both are zero.
+                if (data.x === 0 && data.y === 0) {
+                    mouse.X = 0;
+                    mouse.Y = 0;
+                }
+
+                AscCommon.Window_OnMouseUp(event);
             },
 
             disableEditing: function(disable, type) {

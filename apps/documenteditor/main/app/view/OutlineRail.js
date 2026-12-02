@@ -338,8 +338,12 @@ define([
             }
             if (cur.text === text) return;
 
-            cur.text = text;
-            this.$list.find('.vo-outline-item[data-index="' + index + '"]')
+            this.updateItemText(cur, text);
+        },
+
+        updateItemText: function (item, text) {
+            item.text = text;
+            this.$list.find('.vo-outline-item[data-index="' + item.index + '"]')
                       .attr('title', text).text(text);
         },
 
@@ -366,6 +370,22 @@ define([
                 var text = (m.get_Text(i) || '').trim();
                 if (!text) continue;
                 items.push({index: i, level: m.get_Level(i), text: text});
+            }
+
+            /* Keep rows and keyboard focus when only the heading text changed. */
+            var previous = this.items || [];
+            if (previous.length && items.length === previous.length && items.every(function (item, index) {
+                return item.index === previous[index].index && item.level === previous[index].level;
+            })) {
+                this.$list.find('.vo-outline-item').each(function (index) {
+                    var item = items[index];
+                    if (item.text !== previous[index].text) {
+                        this.title = item.text;
+                        this.textContent = item.text;
+                    }
+                });
+                this.items = items;
+                return;
             }
 
             this.items = items;

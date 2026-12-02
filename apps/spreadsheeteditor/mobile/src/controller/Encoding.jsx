@@ -46,9 +46,14 @@ class EncodingController extends Component {
         this.valuesDelimeter = [4, 2, 3, 1, 5];
         this.onSaveFormat = this.onSaveFormat.bind(this);
         this.closeModal = this.closeModal.bind(this);
+        this.onFullSdkLoadFailed = this.onFullSdkLoadFailed.bind(this);
         this.state = {
             isOpen: false
         };
+
+        if (window.Common && Common.Gateway && Common.Gateway.on) {
+            Common.Gateway.on('fullsdkloadfailed', this.onFullSdkLoadFailed);
+        }
 
         Common.Notifications.on('engineCreated', api => {
             api.asc_registerCallback('asc_onAdvancedOptions', (type, advOptions, mode, formatOptions) => {
@@ -61,7 +66,22 @@ class EncodingController extends Component {
         });
     }
 
+    componentWillUnmount() {
+        this._isUnmounted = true;
+    }
+
+    onFullSdkLoadFailed() {
+        if (this._isUnmounted) {
+            return;
+        }
+        f7.popup && f7.popup.close && f7.popup.close('.encoding-popup', false);
+        this.setState(prev => (prev && prev.isOpen ? {isOpen: false} : null));
+    }
+
     initEncoding(type, advOptions, mode, formatOptions) {
+        if (window.Common && Common.Gateway && Common.Gateway.isFullSdkLoadFailed && Common.Gateway.isFullSdkLoadFailed()) {
+            return;
+        }
         const { t } = this.props;
         const _t = t("View.Settings", { returnObjects: true });
         

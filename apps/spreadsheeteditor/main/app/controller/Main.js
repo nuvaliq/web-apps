@@ -275,6 +275,7 @@ define([
 
                 // Initialize api gateway
                 this.editorConfig = {};
+                this.appOptions = {};
                 Common.Gateway.on('init', _.bind(this.loadConfig, this));
                 Common.Gateway.on('showmessage', _.bind(this.onExternalMessage, this));
                 Common.Gateway.on('opendocument', _.bind(this.loadDocument, this));

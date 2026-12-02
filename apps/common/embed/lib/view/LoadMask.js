@@ -44,59 +44,104 @@
 !window.common && (window.common = {});
 !common.view && (common.view = {});
 
-common.view.LoadMask = function(owner) {
-    var tpl = '<div class="asc-loadmask-body" role="presentation" tabindex="-1">' +
-                '<i id="loadmask-spinner" class="asc-loadmask-image"></i>' +
-                '<div class="asc-loadmask-title"></div>' +
-               '</div>';
-    var ownerEl = owner || $(document.body),
-        loaderEl,
-        maskedEl,
-        title = '',
-        timerId = 0,
-        rendered = false;
-    return {
+(function() {
+    var activeMasks = [];
+    var gatewayBound = false;
 
-        show: function(){
-            if (!loaderEl || !maskedEl) {
-                loaderEl = $(tpl);
-                maskedEl = $('<div class="asc-loadmask"></div>');
-            }
+    function isFullSdkLoadFailed() {
+        return !!(window.Common && Common.Gateway && Common.Gateway.isFullSdkLoadFailed && Common.Gateway.isFullSdkLoadFailed());
+    }
 
-            $('.asc-loadmask-title', loaderEl).html(title);
-
-            // show mask after 500 ms if it wont be hided
-            if (!rendered) {
-                rendered = true;
-                timerId = setTimeout(function () {
-                    ownerEl.append(maskedEl);
-                    ownerEl.append(loaderEl);
-
-                    loaderEl.css('min-width', $('.asc-loadmask-title', loaderEl).width() + 108);
-                },500);
-            }
-        },
-
-        hide: function() {
-            if (timerId) {
-                clearTimeout(timerId);
-                timerId = 0;
-            }
-            maskedEl && maskedEl.remove();
-            loaderEl && loaderEl.remove();
-            maskedEl = loaderEl = null;
-            rendered = false;
-        },
-
-        setTitle: function(text) {
-            title = text;
-
-            if (ownerEl && loaderEl){
-                var el = $('.asc-loadmask-title', loaderEl);
-                el.html(title);
-                loaderEl.css('min-width', el.width() + 108);
-            }
+    function hideActiveMasks() {
+        var masks = activeMasks.slice();
+        for (var i = 0; i < masks.length; i++) {
+            try {
+                masks[i].hide();
+            } catch (e) {}
         }
     }
-};
+
+    function bindGateway() {
+        if (!gatewayBound && window.Common && Common.Gateway && Common.Gateway.on) {
+            gatewayBound = true;
+            Common.Gateway.on('fullsdkloadfailed', hideActiveMasks);
+        }
+    }
+
+    common.view.LoadMask = function(owner) {
+        var tpl = '<div class="asc-loadmask-body" role="presentation" tabindex="-1">' +
+                    '<i id="loadmask-spinner" class="asc-loadmask-image"></i>' +
+                    '<div class="asc-loadmask-title"></div>' +
+                   '</div>';
+        var ownerEl = owner || $(document.body),
+            loaderEl,
+            maskedEl,
+            title = '',
+            timerId = 0,
+            rendered = false;
+
+        var mask = {
+
+            show: function(){
+                if (isFullSdkLoadFailed()) {
+                    return;
+                }
+                bindGateway();
+                if (activeMasks.indexOf(mask) === -1) {
+                    activeMasks.push(mask);
+                }
+
+                if (!loaderEl || !maskedEl) {
+                    loaderEl = $(tpl);
+                    maskedEl = $('<div class="asc-loadmask"></div>');
+                }
+
+                $('.asc-loadmask-title', loaderEl).html(title);
+
+                // show mask after 500 ms if it wont be hided
+                if (!rendered) {
+                    rendered = true;
+                    timerId = setTimeout(function () {
+                        timerId = 0;
+                        if (isFullSdkLoadFailed()) {
+                            mask.hide();
+                            return;
+                        }
+                        ownerEl.append(maskedEl);
+                        ownerEl.append(loaderEl);
+
+                        loaderEl.css('min-width', $('.asc-loadmask-title', loaderEl).width() + 108);
+                    },500);
+                }
+            },
+
+            hide: function() {
+                var idx = activeMasks.indexOf(mask);
+                if (idx !== -1) {
+                    activeMasks.splice(idx, 1);
+                }
+                if (timerId) {
+                    clearTimeout(timerId);
+                    timerId = 0;
+                }
+                maskedEl && maskedEl.remove();
+                loaderEl && loaderEl.remove();
+                maskedEl = loaderEl = null;
+                rendered = false;
+            },
+
+            setTitle: function(text) {
+                title = text;
+
+                if (ownerEl && loaderEl){
+                    var el = $('.asc-loadmask-title', loaderEl);
+                    el.html(title);
+                    loaderEl.css('min-width', el.width() + 108);
+                }
+            }
+        };
+
+        return mask;
+    };
+})();
 

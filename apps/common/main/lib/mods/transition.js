@@ -42,18 +42,16 @@
     return this
   }
 
-  $(function () {
-    $.support.transition = transitionEnd()
+  $.support.transition = transitionEnd()
 
-    if (!$.support.transition) return
+  if (!$.support.transition) return
 
-    $.event.special.bsTransitionEnd = {
-      bindType: $.support.transition.end,
-      delegateType: $.support.transition.end,
-      handle: function (e) {
-        if ($(e.target).is(this)) return e.handleObj.handler.apply(this, arguments)
-      }
+  $.event.special.bsTransitionEnd = {
+    bindType: $.support.transition.end,
+    delegateType: $.support.transition.end,
+    handle: function (e) {
+      if ($(e.target).is(this)) return e.handleObj.handler.apply(this, arguments)
     }
-  })
+  }
 
 }(jQuery);

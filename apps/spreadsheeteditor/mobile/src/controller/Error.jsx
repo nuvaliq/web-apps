@@ -571,6 +571,21 @@ const ErrorController = inject('storeAppOptions','storeSpreadsheetInfo')(({store
             // report only critical errors
             Common.Gateway.reportError(id, config.msg);
 
+            if (Common.Gateway.isFullSdkLoadFailed && Common.Gateway.isFullSdkLoadFailed()) {
+                f7.popup && f7.popup.close && f7.popup.close('.encoding-popup', false);
+                for (let i = 0; i < 20; i++) {
+                    const openDialogs = $$('.dialog.modal-in');
+                    if (!openDialogs.length) {
+                        break;
+                    }
+                    const dialogEl = openDialogs[0];
+                    f7.dialog.close(dialogEl, false);
+                    if ($$('.dialog.modal-in')[0] === dialogEl) {
+                        break;
+                    }
+                }
+            }
+
             config.title = _t.criticalErrorTitle;
 
             if (storeAppOptions.canRequestClose) {

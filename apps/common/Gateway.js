@@ -41,16 +41,32 @@ if (window.Common === undefined) {
         var me = this,
             $me = $(me);
 
+        var initReceived = false;
+        var openReceived = false;
+        var startupAborted = false;
+        var openAborted = false;
+        var fullSdkLoadFailedNotified = false;
+
+        function isFullSdkLoadFailed() {
+            var editor = window.Asc && window.Asc.editor;
+            return !!(editor && editor._isFullSdkLoadFailed === true);
+        }
+
         var commandMap = {
             'init': function(data) {
+                if (startupAborted || isFullSdkLoadFailed()) return;
+                initReceived = true;
                 $me.trigger('init', data);
             },
 
             'openDocument': function(data) {
+                if (startupAborted || openAborted || isFullSdkLoadFailed()) return;
+                openReceived = true;
                 $me.trigger('opendocument', data);
             },
 
             'openDocumentFromBinary': function(data) {
+                if (startupAborted || isFullSdkLoadFailed()) return;
                 $me.trigger('opendocumentfrombinary', data);
             },
 
@@ -147,6 +163,7 @@ if (window.Common === undefined) {
             },
 
             'refreshFile': function(data) {
+                if (isFullSdkLoadFailed()) return;
                 $me.trigger('refreshfile', data);
             },
 
@@ -267,7 +284,18 @@ if (window.Common === undefined) {
                 _postMessage({event: 'onRequestHistoryClose'});
             },
 
+            isFullSdkLoadFailed: isFullSdkLoadFailed,
+
             reportError: function(code, description) {
+                if (!initReceived) {
+                    startupAborted = true;
+                } else if (!openReceived) {
+                    openAborted = true;
+                }
+                var fullSdkFailed = isFullSdkLoadFailed();
+                if (fullSdkFailed && document.documentElement && document.documentElement.classList) {
+                    document.documentElement.classList.add('sdk-load-failed');
+                }
                 refreshFilePending = false;
                 _postMessage({
                     event: 'onError',
@@ -276,6 +304,12 @@ if (window.Common === undefined) {
                         errorDescription: description
                     }
                 });
+                if (fullSdkFailed && !fullSdkLoadFailedNotified) {
+                    fullSdkLoadFailedNotified = true;
+                    try {
+                        $me.trigger('fullsdkloadfailed');
+                    } catch (e) {}
+                }
             },
 
             reportWarning: function(code, description) {

@@ -129,6 +129,9 @@ const routes = [
 
 const Encoding = props => {
     useEffect(() => {
+        if (window.Common && Common.Gateway && Common.Gateway.isFullSdkLoadFailed && Common.Gateway.isFullSdkLoadFailed()) {
+            return;
+        }
         f7.popup.open('.encoding-popup');
     
         return () => {

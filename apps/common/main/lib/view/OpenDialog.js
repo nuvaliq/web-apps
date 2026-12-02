@@ -46,6 +46,35 @@ define([
 ], function () {
     'use strict';
 
+    var activeDialogs = [];
+    var gatewayBound = false;
+
+    function isFullSdkLoadFailed() {
+        return !!(window.Common && Common.Gateway && Common.Gateway.isFullSdkLoadFailed && Common.Gateway.isFullSdkLoadFailed());
+    }
+
+    function closeActiveDialogs() {
+        while (activeDialogs.length) {
+            var dlg = activeDialogs.pop();
+            if (!dlg.$window) {
+                continue;
+            }
+            if (dlg.options) {
+                dlg.options.animate = false;
+            }
+            try {
+                dlg.close(true);
+            } catch (e) {}
+        }
+    }
+
+    function bindGateway() {
+        if (!gatewayBound && window.Common && Common.Gateway && Common.Gateway.on) {
+            gatewayBound = true;
+            Common.Gateway.on('fullsdkloadfailed', closeActiveDialogs);
+        }
+    }
+
     Common.Views.OpenDialog = Common.UI.Window.extend(_.extend({
 
         applyFunction: undefined,
@@ -257,11 +286,28 @@ define([
         },
 
         show: function() {
+            if (isFullSdkLoadFailed()) {
+                return;
+            }
+            bindGateway();
+            if (this._focusTimer) {
+                clearTimeout(this._focusTimer);
+                this._focusTimer = null;
+            }
+
             Common.UI.Window.prototype.show.apply(this, arguments);
+
+            if (activeDialogs.indexOf(this) === -1) {
+                activeDialogs.push(this);
+            }
 
             var me = this;
             if (this.type == Common.Utils.importTextType.DRM) {
-                setTimeout(function(){
+                this._focusTimer = setTimeout(function(){
+                    me._focusTimer = null;
+                    if (!me.$window || !me.isVisible()) {
+                        return;
+                    }
                     me.inputPwd.focus();
                     if (me.validatePwd)
                         me.inputPwd.checkValidate();
@@ -272,8 +318,40 @@ define([
                 (!cmp && me.cmbDelimiter) && (cmp = me.cmbDelimiter); 
                 (!cmp && me.delimiterCheckboxes) && (cmp = me.delimiterCheckboxes[0].cmp); 
 
-                cmp && setTimeout(function(){cmp.focus();}, 500);
+                if (cmp) {
+                    this._focusTimer = setTimeout(function(){
+                        me._focusTimer = null;
+                        if (!me.$window || !me.isVisible()) {
+                            return;
+                        }
+                        cmp.focus();
+                    }, 500);
+                }
             }
+        },
+
+        close: function() {
+            if (this._focusTimer) {
+                clearTimeout(this._focusTimer);
+                this._focusTimer = null;
+            }
+            var idx = activeDialogs.indexOf(this);
+            if (idx !== -1) {
+                activeDialogs.splice(idx, 1);
+            }
+            return Common.UI.Window.prototype.close.apply(this, arguments);
+        },
+
+        hide: function() {
+            if (this._focusTimer) {
+                clearTimeout(this._focusTimer);
+                this._focusTimer = null;
+            }
+            var idx = activeDialogs.indexOf(this);
+            if (idx !== -1) {
+                activeDialogs.splice(idx, 1);
+            }
+            return Common.UI.Window.prototype.hide.apply(this, arguments);
         },
 
         onBtnClick: function(event) {

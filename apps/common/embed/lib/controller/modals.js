@@ -40,9 +40,38 @@
     common.controller.modals = new(function() {
         var $dlgShare, $dlgEmbed, $dlgPassword, $dlgPrintPassword, $dlgWarning;
         var appConfig;
+        var passwordSubmitTimer = 0,
+            passwordFocusTimer = 0;
+        var gatewayBound = false;
         var embedCode = '<iframe allowtransparency="true" frameborder="0" scrolling="no" src="{embed-url}" width="{width}" height="{height}"></iframe>',
             minEmbedWidth = 400,
             minEmbedHeight = 600;
+
+        function isFullSdkLoadFailed() {
+            return !!(window.Common && Common.Gateway && Common.Gateway.isFullSdkLoadFailed && Common.Gateway.isFullSdkLoadFailed());
+        }
+
+        function dismissPendingPassword() {
+            if (passwordSubmitTimer) {
+                clearTimeout(passwordSubmitTimer);
+                passwordSubmitTimer = 0;
+            }
+            if (passwordFocusTimer) {
+                clearTimeout(passwordFocusTimer);
+                passwordFocusTimer = 0;
+            }
+            if ($dlgPassword) {
+                $dlgPassword.removeClass('fade');
+                $dlgPassword.modal('hide');
+            }
+        }
+
+        function bindGateway() {
+            if (!gatewayBound && window.Common && Common.Gateway && Common.Gateway.on) {
+                gatewayBound = true;
+                Common.Gateway.on('fullsdkloadfailed', dismissPendingPassword);
+            }
+        }
 
         function copytext(el, event) {
             el.select();
@@ -108,13 +137,29 @@
         };
 
         var createDlgPassword = function (submitCallback) {
+            if (isFullSdkLoadFailed()) {
+                return;
+            }
+            bindGateway();
             if(!$dlgPassword) {
                 var submit = function() {
                     if (submitCallback) {
+                        if (passwordFocusTimer) {
+                            clearTimeout(passwordFocusTimer);
+                            passwordFocusTimer = 0;
+                        }
+                        if (passwordSubmitTimer) {
+                            clearTimeout(passwordSubmitTimer);
+                            passwordSubmitTimer = 0;
+                        }
                         $dlgPassword.modal('hide');
                         $dlgPassword.find('#password-input').attr('disabled', true)
                         $dlgPassword.find('#password-btn').attr('disabled', true)
-                        setTimeout(function() {
+                        passwordSubmitTimer = setTimeout(function() {
+                            passwordSubmitTimer = 0;
+                            if (isFullSdkLoadFailed()) {
+                                return;
+                            }
                             submitCallback($dlgPassword.find('#password-input').val())
                         }, 350);
                     }
@@ -136,7 +181,15 @@
                 $dlgPassword.find('#password-label-error').addClass('error');
                 $dlgPassword.find('#password-btn').attr('disabled', false);
             }
-            setTimeout(function() {
+            if (passwordFocusTimer) {
+                clearTimeout(passwordFocusTimer);
+                passwordFocusTimer = 0;
+            }
+            passwordFocusTimer = setTimeout(function() {
+                passwordFocusTimer = 0;
+                if (isFullSdkLoadFailed() || !$dlgPassword) {
+                    return;
+                }
                 $dlgPassword.find('#password-input').focus();
             }, 500);
         };
@@ -182,6 +235,9 @@
         };
 
         var showWarning = function(config) {
+            if (isFullSdkLoadFailed()) {
+                dismissPendingPassword();
+            }
             $dlgWarning = common.view.modals.create('warning', 'body', {
                 title: config.title, 
                 message: config.message,

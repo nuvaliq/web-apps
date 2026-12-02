@@ -270,10 +270,12 @@ define([
                 if ( this.isFolded ) {
                     optsFold.$bar.addClass('folded z-clear').toggleClass('expanded', false);
                     optsFold.$bar.find('.tabs .ribtab').removeClass('active');
-                    optsFold.$bar.on($.support.transition.end, function (e) {
-                        if ( optsFold.$bar.hasClass('folded') && !optsFold.$bar.hasClass('expanded') )
-                            optsFold.$bar.toggleClass('z-clear', true);
-                    });
+                    if ($.support.transition) {
+                        optsFold.$bar.on($.support.transition.end, function (e) {
+                            if ( optsFold.$bar.hasClass('folded') && !optsFold.$bar.hasClass('expanded') )
+                                optsFold.$bar.toggleClass('z-clear', true);
+                        });
+                    }
                     optsFold.$box.on({
                         mouseleave: function (e) {
                             // optsFold.timer = setTimeout( function(e) {
@@ -332,6 +334,7 @@ define([
 
                 if ( this.isFolded && optsFold.$bar ) {
                     optsFold.$bar.removeClass('expanded');
+                    if (!$.support.transition) optsFold.$bar.addClass('z-clear');
                     optsFold.$bar.find('.tabs .ribtab').removeClass('active');
                 }
                 this.fireEvent('tab:collapse');
