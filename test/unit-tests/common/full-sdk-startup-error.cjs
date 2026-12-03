@@ -442,7 +442,7 @@ const editors = [
 for (const [product, controller] of editors) {
     const file = product + '/' + controller;
     const isEmbed = controller.startsWith('embed/');
-    test(file + ' reports the terminal open error and keeps script errors local', () => {
+    test(file + ' reports startup errors according to their severity and editor mode', () => {
         const {context, reports, hidden, dialogs, warnings, tips, classes, flushTimers} = fixture();
         context.window.Asc = Object.assign(context.Asc, {editor: {_isFullSdkLoadFailed: false}});
         const editor = {
@@ -454,10 +454,17 @@ for (const [product, controller] of editors) {
         context.me = editor;
         context.hidePreloader = editor.hidePreloader;
         const onError = getHandler(context, file, 'onError', editor);
+        const reportsCriticalScriptError = controller.startsWith('main/') && product !== 'visioeditor';
+        const expectedScriptReports = reportsCriticalScriptError
+            ? [{event: 'onError', data: {errorCode: -24, errorDescription: scriptLoadError}}]
+            : [];
         onError(-24, critical);
+        flushTimers();
+        assert.deepEqual(reports, expectedScriptReports);
         onError(-24, 0);
         flushTimers();
-        assert.deepEqual(reports, []);
+        assert.deepEqual(reports, expectedScriptReports);
+        reports.length = 0;
         assert.deepEqual(hidden, []);
         assert.deepEqual(dialogs, []);
         assert.deepEqual([...classes], []);

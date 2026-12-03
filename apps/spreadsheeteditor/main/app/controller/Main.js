@@ -1920,6 +1920,9 @@ define([
                 }
                 switch (id) {
                     case Asc.c_oAscError.ID.LoadingScriptError:
+                        if (level === Asc.c_oAscError.Level.Critical) {
+                            Common.Gateway.reportError(id, this.scriptLoadError);
+                        }
                         this.showTips([this.scriptLoadError]);
                         this.tooltip && this.tooltip.getBSTip().$tip.css('z-index', 10000);
                         return;

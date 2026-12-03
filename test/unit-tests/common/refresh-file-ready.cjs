@@ -107,7 +107,7 @@ function fixture() {
             Level: {Critical: -1, NoCritical: 0},
             ID: {
                 Unknown: 0,
-                LoadingScriptError: 1,
+                LoadingScriptError: -24,
                 CanNotPasteImage: 2,
                 DocumentAndChangeMismatch: 3,
                 UpdateVersion: 4,
@@ -557,12 +557,17 @@ for (const [label, file, keyFields] of desktopMainEditors) {
         for (const idName of errorIds) {
             const {editor, context, messages, refresh} = editorFixture(file, keyFields);
             const {Asc} = context;
+            editor.scriptLoadError = 'Script loading failed';
+            const expectedEvents = idName === 'LoadingScriptError' && !file.startsWith('visioeditor/')
+                ? [['onError', {errorCode: -24, errorDescription: editor.scriptLoadError}]]
+                : [];
             refresh();
             editor._state.refreshFileLicense = {asc_getLicenseType: () => Asc.c_oLicenseResult.ConnectionsOS};
             editor.onError(Asc.c_oAscError.ID[idName], Asc.c_oAscError.Level.Critical);
             assert.equal(editor._state.refreshFileLicense, null, `${idName} clears deferred license`);
+            assert.deepEqual(events(messages), expectedEvents, `${idName} reports only the expected error`);
             editor.onDocumentContentReady();
-            assert.deepEqual(messages, [], `${idName} cancels pending refresh`);
+            assert.deepEqual(events(messages), expectedEvents, `${idName} cancels pending refresh without readiness`);
         }
 
         if (file.startsWith('spreadsheeteditor/')) {
