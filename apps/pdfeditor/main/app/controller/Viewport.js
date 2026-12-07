@@ -48,8 +48,9 @@ define([
     'common/main/lib/view/SearchBar',
     'pdfeditor/main/app/view/Viewport',
     'pdfeditor/main/app/view/LeftMenu',
-    'pdfeditor/main/app/view/CompactShell'
-], function (Viewport) {
+    'pdfeditor/main/app/view/CompactShell',
+    'pdfeditor/main/app/util/HiddenFirstPaint'
+], function (Viewport, Header, SearchBar, ViewportView, LeftMenu, CompactShell, HiddenFirstPaint) {
     'use strict';
 
     PDFE.Controllers.Viewport = Backbone.Controller.extend(_.assign({
@@ -149,6 +150,9 @@ define([
                 'translate': this.getApplication().getController('Main').translationTable,
                 'isRtlInterface': Common.UI.isRTL()
             });
+
+            this.hiddenFirstPaint = HiddenFirstPaint.create({api: this.api, document: document});
+            this.hiddenFirstPaint.start();
 
             this.header   = this.createView('Common.Views.Header', {
                 headerCaption: 'Document Editor',

@@ -50,6 +50,21 @@ const reader = {isEdit: false, canEdit: true, canRequestEditRights: true, canSwi
                 assert.deepEqual(page.errors, []);
             } finally { await page.close(); }
         });
+        for (const key of ['Enter', 'Space']) await checks.check('review_preview_allows_' + key + '_to_request_editing', async () => {
+            const page = await open({context: {editMode: false, editRight: true, requestEdit: true,
+                stack: [{disable: true, type: 'review'}]}});
+            try {
+                const button = page.getByRole('button', {name: 'Редактировать', exact: true});
+                assert.equal(await button.getAttribute('aria-disabled'), 'false');
+                assert.equal(await button.evaluate(el => el.classList.contains('vo-locked')), false);
+                await button.press(key);
+                assert.equal(await page.evaluate(() => headerSent), 1);
+                assert.equal(await button.getAttribute('aria-disabled'), 'true');
+                await button.press(key);
+                assert.equal(await page.evaluate(() => headerSent), 1);
+                assert.deepEqual(page.errors, []);
+            } finally { await page.close(); }
+        });
         await checks.check('sdk_capture_requires_canfocused_and_tab_reaches_button', async () => {
             const page = await open();
             try {

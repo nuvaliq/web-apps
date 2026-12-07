@@ -218,6 +218,11 @@ define([
                         this._input.on('mousedown',function (e){e.preventDefault();})
                     }
 
+                    if (this._onHintModalClose) {
+                        this.stopListening(Common.NotificationCenter, 'modal:close', this._onHintModalClose);
+                        this._onHintModalClose = null;
+                    }
+
                     if (me.options.hint) {
                         el.attr('data-toggle', 'tooltip');
                         el.tooltip({
@@ -228,8 +233,8 @@ define([
                         var modalParents = el.closest('.asc-window');
                         if (modalParents.length > 0) {
                             el.data('bs.tooltip').tip().css('z-index', parseInt(modalParents.css('z-index')) + 10);
-                            var onModalClose = function(dlg) {
-                                if (modalParents[0] !== dlg.$window[0]) return;
+                            this._onHintModalClose = function(dlg) {
+                                if (!dlg || !dlg.$window || modalParents[0] !== dlg.$window[0]) return;
                                 var tip = el.data('bs.tooltip');
                                 if (tip) {
                                     if (tip.dontShow===undefined)
@@ -237,9 +242,10 @@ define([
 
                                     tip.hide();
                                 }
-                                Common.NotificationCenter.off({'modal:close': onModalClose});
+                                this.stopListening(Common.NotificationCenter, 'modal:close', this._onHintModalClose);
+                                this._onHintModalClose = null;
                             };
-                            Common.NotificationCenter.on({'modal:close': onModalClose});
+                            this.listenTo(Common.NotificationCenter, 'modal:close', this._onHintModalClose);
                         }
 
                         el.find('.dropdown-menu').on('mouseenter', function(){ // hide tooltip when mouse is over menu
@@ -263,12 +269,14 @@ define([
                     el.on('hidden.bs.dropdown',           _.bind(me.onAfterHideMenu, me));
                     el.on('keydown.after.bs.dropdown',    _.bind(me.onAfterKeydownMenu, me));
 
-                    Common.NotificationCenter.on('menumanager:hideall', _.bind(me.closeMenu, me));
+                    this.stopListening(Common.NotificationCenter, 'menumanager:hideall', this.closeMenu);
+                    this.listenTo(Common.NotificationCenter, 'menumanager:hideall', this.closeMenu);
 
                     // set default selection
                     this.setDefaultSelection();
 
-                    this.listenTo(this.store, 'reset',  this.onResetItems);
+                    this.stopListening(this.store, 'reset', this.onResetItems);
+                    this.listenTo(this.store, 'reset', this.onResetItems);
 
                     var ariaLabel = this.options.ariaLabel ? this.options.ariaLabel : this.options.hint;
                     if (ariaLabel)
@@ -293,18 +301,19 @@ define([
                 if (this.store.length<1) return;
 
                 var me = this;
-
-                if ( !this.scroller ) {
-                    this.scroller = new Common.UI.Scroller(_.extend({
-                        el: $('.dropdown-menu', this.cmpEl),
-                        minScrollbarLength: 40,
-                        includePadding: true,
-                        wheelSpeed: 10,
-                        alwaysVisibleY: this.scrollAlwaysVisible
-                    }, this.options.scroller));
-                }
-
                 _.delay(function(){
+                    if (!me.rendered || me.store.length<1) return;
+
+                    if (!me.scroller) {
+                        me.scroller = new Common.UI.Scroller(_.extend({
+                            el: $('.dropdown-menu', me.cmpEl),
+                            minScrollbarLength: 40,
+                            includePadding: true,
+                            wheelSpeed: 10,
+                            alwaysVisibleY: me.scrollAlwaysVisible
+                        }, me.options.scroller));
+                    }
+
                     me.cmpEl.addClass('open');
                     callback && callback();
                 }, delay || 0);

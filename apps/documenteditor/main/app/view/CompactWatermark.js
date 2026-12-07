@@ -1057,6 +1057,7 @@ define([], function () {
             opening = null;
             if (win && win.$window) {
                 try { win.close(); } catch (ignore) {}
+                if (win.cmbFonts) win.cmbFonts.remove();
             }
         },
 

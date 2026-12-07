@@ -552,6 +552,45 @@ test('pick_goes_through_stock_item_click', () => {
     assert.equal(B.pick('Toolbar:btnNope', '0'), false);
 });
 
+test('pick_unrendered_column_submenu_once_before_and_after_render', () => {
+    const env = makeEnv();
+    const auto = item('Auto fit', {value: 'auto-column-width'});
+    const custom = item('Custom width', {value: 'column-width'});
+    const submenu = events({items: [auto, custom], rendered: false, options: {}, onItemClick: STOCK.menuItemClick});
+    const root = events({items: [item('Column width', {menu: submenu})], rendered: false, options: {}});
+    env.controllers.DocumentHolder = {documentHolder: {ssMenu: root}};
+    const calls = [];
+    submenu.on('item:click', (owner, selected) => {
+        assert.equal(owner, submenu);
+        calls.push(selected.value);
+    });
+    for (const path of ['0.0', ['0', '1']]) assert.equal(env.B.pick('DocHolder:ssMenu', path), true);
+    assert.deepEqual(calls, ['auto-column-width', 'column-width'], 'cold submenu must deliver both commands');
+    calls.length = 0;
+    auto.setDisabled(true);
+    assert.equal(env.B.pick('DocHolder:ssMenu', '0.0'), false);
+    custom.setVisible(false);
+    assert.equal(env.B.pick('DocHolder:ssMenu', '0.1'), false);
+    assert.deepEqual(calls, [], 'disabled and hidden commands must not run');
+    auto.setDisabled(false);
+    custom.setVisible(true);
+    for (const selected of submenu.items) selected.on('click', (entry, event) => submenu.onItemClick(entry, event));
+    submenu.rendered = true;
+    for (const path of ['0.0', '0.1']) assert.equal(env.B.pick('DocHolder:ssMenu', path), true);
+    assert.deepEqual(calls, ['auto-column-width', 'column-width'], 'rendered submenu must deliver each command once');
+});
+
+test('pick_unrendered_menu_by_value', () => {
+    const env = makeEnv();
+    const selected = item('Custom width', {value: 'column-width'});
+    const root = events({items: [selected], rendered: false, options: {}, onItemClick: STOCK.menuItemClick});
+    env.controllers.DocumentHolder = {documentHolder: {ssMenu: root}};
+    const calls = [];
+    root.on('item:click', (owner, entry) => calls.push(entry.value));
+    assert.equal(env.B.pick('DocHolder:ssMenu', {value: 'column-width'}), true);
+    assert.deepEqual(calls, ['column-width']);
+});
+
 test('watch_reports_disabled_change', () => {
     const env = makeEnv(), B = env.B;
     const seen = [];

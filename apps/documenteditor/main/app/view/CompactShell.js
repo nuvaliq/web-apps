@@ -875,7 +875,6 @@ define([
            before the prohibition. */
 
         applyEditingLock: function (ev) {
-            if (ev) this.editRequestLockType = ev.disable ? ev.type : null;
             /* We remember EXACTLY the event, not the outcome: the fallback path (arguments
                instead of the stack) is needed only while there is no stack at all, and lockState
                adds the right to the event — once and in one place. */
@@ -1020,16 +1019,7 @@ define([
             var adapter = this.menuAdapter, item = this.editRequestItem();
             if (!this.canRequestEdit() || !item || typeof adapter.itemState !== 'function') return true;
             var state = adapter.itemState(item);
-            if (!state || !state.visible || state.disabled) return true;
-            var main = DE.getController('Main'), stack = main && main.stackDisableActions;
-            if (stack && typeof stack.length === 'function' && typeof stack.get === 'function') {
-                for (var i = 0, n = stack.length(); i < n; i++) {
-                    var entry = stack.get(i);
-                    if (entry && entry.disable === true && entry.type !== 'view') return true;
-                }
-                return false;
-            }
-            return !!this.lockOn && this.editRequestLockType !== 'view';
+            return !state || !state.visible || state.disabled;
         },
 
         applyEditButtonLock: function () {

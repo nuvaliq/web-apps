@@ -725,6 +725,11 @@ define([
             }
         },
 
+        close: function() {
+            if (this.cmbFonts) this.cmbFonts.remove();
+            return Common.UI.Window.prototype.close.apply(this, arguments);
+        },
+
         afterRender: function() {
             this.cmbFonts.fillFonts(this.fontStore);
             this.cmbFonts.selectRecord(this.fontStore.findWhere({name: this.fontName}));

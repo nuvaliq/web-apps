@@ -691,10 +691,15 @@ define([], function () {
             var o = this.twin(ref);
             if (!o || ids == null) return false;
             if (isCombo(o)) return byValue(ids) ? false : this.pickCombo(o, String(ids));
-            var item = this.locate(ref, ids);
+            var found = this.locate(ref, ids, true);
+            var item = found && found.item;
             if (!item || isSep(item) || item.menu || disabled(item) || !caption(item)) return false;
             if (typeof item.onItemClick !== 'function') return false;
-            item.onItemClick(clickEvent(item));
+            var event = clickEvent(item);
+            item.onItemClick(event);
+            // Menu.render normally forwards the item click to the menu.
+            if (!found.menu.rendered && typeof found.menu.onItemClick === 'function')
+                found.menu.onItemClick(item, event);
             return true;
         },
 
@@ -704,7 +709,7 @@ define([], function () {
            of the "Clear" button by Asc.c_oAscCleanOptions.Format):
            the first item of the twin's menu shown by stock with this value; the item index in stock
            is conditional (the menu is assembled by mode), the value is not. */
-        locate: function (ref, ids) {
+        locate: function (ref, ids, withMenu) {
             var o = this.twin(ref);
             if (!o || ids == null) return null;
             if (byValue(ids)) {
@@ -715,7 +720,7 @@ define([], function () {
                     found = it;
                     return true;
                 });
-                return found;
+                return found && withMenu ? {item: found, menu: menu} : found;
             }
             var path = Array.isArray(ids) ? ids : String(ids).split('.');
             var m = menuOf(o), item = null;
@@ -726,14 +731,15 @@ define([], function () {
                 if (seg.length === 2) {
                     var inner = innerOf(m, idx);
                     if (!inner || !shown(m.items[idx])) return null;
-                    item = inner.items[parseInt(seg[1], 10)];
+                    m = inner;
+                    item = m.items[parseInt(seg[1], 10)];
                 } else {
                     item = m.items[idx];
                 }
                 if (!item || !shown(item)) return null;
                 if (i < path.length - 1) m = menuOf(item);
             }
-            return item;
+            return withMenu ? {item: item, menu: m} : item;
         },
 
         /* The state of a stock menu item (locate) — of the same form as state(): items have their own

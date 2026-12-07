@@ -71,7 +71,6 @@ define([
             ],
             thumbIdx = 0,
             listItemHeight  = 28,
-            spriteCols     = 1,
             applicationPixelRatio = Common.Utils.applicationPixelRatio();
 
         if ( Common.Controllers.Desktop.isActive() ) {
@@ -107,6 +106,7 @@ define([
             // Our format is an alpha mask with rle compression for fully transparent pixels
 
             this.image = null;
+            this.xhr = null;
             this.binaryFormat = null;
             this.data = null;
             this.width = 0;
@@ -119,16 +119,23 @@ define([
                 if (!callback)
                     return;
 
+                var me = this;
                 if (!this.supportBinaryFormat) {
                     this.width = thumbs[thumbIdx].width;
                     this.heightOne = thumbs[thumbIdx].height;
 
-                    this.image = new Image();
-                    this.image.onload = callback;
-                    this.image.src = thumbs[thumbIdx].path;
+                    var image = this.image = new Image();
+                    image.onload = function() {
+                        if (me.image !== image) return;
+                        image.onload = image.onerror = null;
+                        callback(me);
+                    };
+                    image.onerror = function() {
+                        if (me.image === image) me.cancel();
+                    };
+                    image.src = url;
                 } else {
-                    var me = this;
-                    var xhr = new XMLHttpRequest();
+                    var xhr = this.xhr = new XMLHttpRequest();
                     xhr.open('GET', url + ".bin", true);
                     xhr.responseType = 'arraybuffer';
 
@@ -138,13 +145,37 @@ define([
                         xhr.setRequestHeader('Accept-Charset', 'x-user-defined');
 
                     xhr.onload = function() {
-                        // TODO: check errors
-                        me.binaryFormat = new Uint8Array(this.response);
-                        callback();
+                        if (me.xhr !== xhr) return;
+                        me.releaseRequest();
+                        if (!xhr.response || xhr.response.byteLength < 12 ||
+                            (xhr.status && (xhr.status < 200 || xhr.status >= 300))) return;
+                        me.binaryFormat = new Uint8Array(xhr.response);
+                        callback(me);
                     };
 
+                    xhr.onerror = xhr.onabort = function() {
+                        if (me.xhr === xhr) me.releaseRequest();
+                    };
                     xhr.send(null);
                 }
+            };
+
+            this.releaseRequest = function() {
+                this.xhr.onload = this.xhr.onerror = this.xhr.onabort = null;
+                this.xhr = null;
+            };
+
+            this.cancel = function() {
+                if (this.xhr) {
+                    var xhr = this.xhr;
+                    this.releaseRequest();
+                    xhr.abort();
+                }
+                if (this.image) {
+                    this.image.onload = this.image.onerror = null;
+                    this.image = null;
+                }
+                this.binaryFormat = this.data = this.offsets = null;
             };
 
             this.openBinary = function(arrayBuffer) {
@@ -340,11 +371,12 @@ define([
                 var filter = Common.localStorage.getKeysFilter();
                 this.appPrefix = (filter && filter.length) ? filter.split(',')[0] : '';
 
-                // Common.NotificationCenter.on('fonts:change',    _.bind(this.onApiChangeFont, this));
-                Common.NotificationCenter.on('fonts:load',      _.bind(this.fillFonts, this));
+                this.listenTo(Common.NotificationCenter, 'fonts:load', this.fillFonts);
             },
 
             render : function(parentEl) {
+                if (this._removed) return this;
+
                 var oldRawValue = null;
                 var oldTabindex = '';
 
@@ -365,7 +397,47 @@ define([
                 this._input.on('compositionstart', _.bind(function() {this._isComposition = true;}, this));
                 this._input.on('compositionend',   _.bind(function() {this._isComposition = false;}, this));
 
+                this.stopListening(Common.NotificationCenter, 'modal:close', this.onOwnerClose);
+                this._modalEl = this.$el.closest('.asc-window')[0];
+                if (this._modalEl)
+                    this.listenTo(Common.NotificationCenter, 'modal:close', this.onOwnerClose);
+
                 return this;
+            },
+
+            onOwnerClose: function(dlg) {
+                if (dlg && dlg.$window && dlg.$window[0] === this._modalEl)
+                    this.remove();
+            },
+
+            remove: function() {
+                if (this._removed) return this;
+                this._removed = true;
+                this.rendered = false;
+                this._modalEl = null;
+
+                if (this._pendingSprite) {
+                    this._pendingSprite.cancel();
+                    this._pendingSprite = null;
+                }
+                if (this.spriteThumbs) {
+                    this.spriteThumbs.cancel();
+                    this.spriteThumbs = null;
+                }
+                clearInterval(this._timerSelection);
+                this._timerSelection = undefined;
+                clearTimeout(this.__nameId);
+                this.__nameId = null;
+                this.flushVisibleFontsTiles();
+                this.tiles = [];
+                if (this.scroller) {
+                    this.scroller.destroy();
+                    delete this.scroller;
+                }
+                if (this.cmpEl && this.options.hint)
+                    this.cmpEl.tooltip('destroy');
+                this._onHintModalClose = null;
+                return Common.UI.ComboBox.prototype.remove.call(this);
             },
 
             onAfterKeydownMenu: function(e) {
@@ -389,6 +461,7 @@ define([
                 } else if (e.keyCode == Common.UI.Keys.ESC && this.isMenuOpen()) {
                     this._input.val(this.lastValue);
                      setTimeout(function() {
+                        if (me._removed) return;
                         me.closeMenu();
                         me.onAfterHideMenu(e);
                     }, 10);
@@ -396,6 +469,7 @@ define([
                 } else if ((e.keyCode == Common.UI.Keys.HOME && !e.shiftKey || e.keyCode == Common.UI.Keys.END && !e.shiftKey || e.keyCode == Common.UI.Keys.BACKSPACE && !me._input.is(':focus')) && this.isMenuOpen()) {
                     me._input.focus();
                     setTimeout(function() {
+                        if (me._removed) return;
                         me._input[0].selectionStart = me._input[0].selectionEnd = (e.keyCode == Common.UI.Keys.HOME) ? 0 : me._input[0].value.length;
                     }, 10);
                 }
@@ -417,6 +491,7 @@ define([
                         var me = this;
                         if (me._timerSelection===undefined)
                             me._timerSelection = setInterval(function(){
+                                if (me._removed) return;
                                 if ((new Date()) - me._inInputKeyDown<100 || !me._selectedItem) return;
 
                                 clearInterval(me._timerSelection);
@@ -447,6 +522,7 @@ define([
                 if (e.keyCode == Common.UI.Keys.ESC){
                     this._input.val(this.lastValue);
                     setTimeout(function() {
+                        if (me._removed) return;
                         me.closeMenu();
                         me.onAfterHideMenu(e);
                     }, 10);
@@ -458,6 +534,7 @@ define([
 
                     if (e.keyCode == Common.UI.Keys.UP || e.keyCode == Common.UI.Keys.DOWN) {
                         _.delay(function() {
+                            if (me._removed) return;
                             var selected = (e.keyCode == Common.UI.Keys.DOWN) ? me.cmpEl.find('ul li.selected').nextAll('li:not(.divider)') : me.cmpEl.find('ul li.selected').prevAll('li:not(.divider)');
                             selected = (selected.length>0) ? selected.eq(0) : ((e.keyCode == Common.UI.Keys.DOWN) ? me.cmpEl.find('ul li:not(.divider):first') : me.cmpEl.find('ul li:not(.divider):last'));
                             selected = selected.find('a');
@@ -533,7 +610,9 @@ define([
                     return img != null ? img[0].src : undefined;
                 }
 
-                var index = Math.floor(opts.imgidx/spriteCols);
+                if (!this.spriteThumbs) return;
+
+                var index = Math.floor(opts.imgidx/this.spriteThumbs.columns);
                 return this.spriteThumbs.getImage(index, thumbCanvas, thumbContext).toDataURL();
             },
 
@@ -550,15 +629,27 @@ define([
             },
 
             loadSprite: function(callback) {
-                this.spriteThumbs = new CThumbnailLoader();
-                this.spriteThumbs.load(thumbs[thumbIdx].path, callback);
+                if (this._pendingSprite)
+                    this._pendingSprite.cancel();
+                this._pendingSprite = new CThumbnailLoader();
+                this._pendingSprite.load(thumbs[thumbIdx].path, callback);
             },
 
             fillFonts: function(store, select) {
+                if (this._removed) return;
+
                 var me = this;
 
-                this.loadSprite(function() {
-                    spriteCols = Math.floor(me.spriteThumbs.width / (thumbs[thumbIdx].width)) || 1;
+                this.loadSprite(function(loader) {
+                    if (me._removed || me._pendingSprite !== loader) return;
+
+                    me._pendingSprite = null;
+                    if (me.spriteThumbs)
+                        me.spriteThumbs.cancel();
+                    me.spriteThumbs = loader;
+                    loader.columns = Math.floor(loader.width / thumbs[thumbIdx].width) || 1;
+                    me.stopListening(me.store, 'add', me.onInsertItem);
+                    me.stopListening(me.store, 'remove', me.onRemoveItem);
                     me.store.set(store.toJSON());
 
                     me.rendered = false;
@@ -567,13 +658,15 @@ define([
                         delete me.scroller;
                     }
                     me._scrollerIsInited = false;
+                    me.flushVisibleFontsTiles();
+                    me.tiles = [];
                     me.render($(me.el));
 
                     me._fontsArray = me.store.toJSON();
 
                     if (me.recent > 0) {
-                        me.store.on('add', me.onInsertItem, me);
-                        me.store.on('remove', me.onRemoveItem, me);
+                        me.listenTo(me.store, 'add', me.onInsertItem);
+                        me.listenTo(me.store, 'remove', me.onRemoveItem);
 
                         Common.Utils.InternalSettings.set(me.appPrefix + "-settings-recent-fonts", Common.localStorage.getItem(me.appPrefix + "-settings-recent-fonts"));
                         var arr = Common.Utils.InternalSettings.get(me.appPrefix + "-settings-recent-fonts");
@@ -586,6 +679,8 @@ define([
             },
 
             onApiChangeFont: function(font) {
+                if (this._removed) return;
+
                 var me = this;
                 var name = (_.isFunction(font.get_Name) ?  font.get_Name() : font.asc_getFontName());
                 if (this.__name !== name) {
@@ -601,7 +696,7 @@ define([
             },
 
             onApiChangeFontInternal: function(name) {
-                if (this.inFormControl) return;
+                if (this._removed || this.inFormControl) return;
 
                 if (this.getRawValue() !== name) {
                     var record = this.store.findWhere({
@@ -765,13 +860,13 @@ define([
             },
 
             updateVisibleFontsTiles: function(e, scrollY) {
+                if (this._removed || !this.spriteThumbs) return;
+
                 var me = this, j = 0, storeCount = me.store.length, index = 0;
 
                 if (!me.tiles) me.tiles = [];
-                if (storeCount !== me.tiles.length) {
-                    for (j =  me.tiles.length; j < storeCount; ++j) {
-                        me.tiles.unshift(null);
-                    }
+                if (me.tiles.length < storeCount) {
+                    me.tiles = new Array(storeCount - me.tiles.length).fill(null).concat(me.tiles);
                 }
 
                 if (_.isUndefined(scrollY)) scrollY = parseInt($(me.el).find('.ps-scrollbar-x-rail').css('bottom'));
@@ -786,7 +881,7 @@ define([
                 for (j = 0; j < storeCount; ++j) {
                     if (from <= j && j < to) {
                         if (null === me.tiles[j]) {
-                            index = Math.floor(me.store.at(j).get('imgidx')/spriteCols);
+                            index = Math.floor(me.store.at(j).get('imgidx')/me.spriteThumbs.columns);
                             var fontImage = me.spriteThumbs.getImage(index);
 
                             me.tiles[j] = fontImage;
@@ -794,7 +889,8 @@ define([
                         }
                     } else {
                         if (me.tiles[j]) {
-                            me.tiles[j].parentNode.removeChild(me.tiles[j]);
+                            var tile = me.tiles[j];
+                            if (tile.parentNode) tile.parentNode.removeChild(tile);
                             me.tiles[j] = null;
                         }
                     }
@@ -802,11 +898,12 @@ define([
             },
 
             flushVisibleFontsTiles: function() {
+                if (!this.tiles) return;
+
                 for (var j = this.tiles.length - 1; j >= 0; --j) {
-                    if (this.tiles[j]) {
-                        this.tiles[j].parentNode.removeChild(this.tiles[j]);
-                        this.tiles[j] = null;
-                    }
+                    var tile = this.tiles[j];
+                    if (tile && tile.parentNode) tile.parentNode.removeChild(tile);
+                    this.tiles[j] = null;
                 }
             }
         }

@@ -187,14 +187,30 @@ check('header_and_file_share_open_request', () => {
 
 check('header_request_rechecks_current_locks_and_owner', () => {
     const shell = G.DE.Views.CompactShell;
-    for (const reason of ['reconnect', 'refresh-file', 'disconnect', 'not-loaded', 'history']) {
+    for (const reason of ['reconnect', 'refresh-file', 'disconnect', 'not-loaded']) {
         const w = headerSession();
-        w.ctx.stack = [{disable: true, type: reason}, {disable: true, type: 'view'}];
+        const view = {disable: true, type: 'view'};
+        const review = {disable: true, type: 'review'};
+        w.ctx.stack = [view, {disable: true, type: reason}, review];
+        assert.equal(itemState(w).disabled, true, reason + ' disables file.edit');
         assert.equal(w.header(), false, reason);
         assert.equal(w.sent, 0);
         assert.equal(w.aria, 'true');
-        w.ctx.stack = [];
+        w.ctx.stack = [view, review];
+        shell.applyEditButtonLock();
+        assert.equal(itemState(w).disabled, false, reason + ' released for file.edit');
+        assert.equal(w.aria, 'false', reason + ' released during review');
         assert.equal(w.header(), true);
+        assert.equal(w.sent, 1);
+    }
+    for (const reason of ['view', 'review', 'preview']) {
+        const w = headerSession();
+        w.ctx.stack = [{disable: true, type: reason}];
+        shell.applyEditButtonLock();
+        assert.equal(itemState(w).disabled, false, reason + ' leaves file.edit available');
+        assert.equal(w.aria, 'false', reason + ' matches file.edit');
+        assert.equal(w.header(), true, reason);
+        assert.equal(w.sent, 1);
     }
     for (const key of ['markEditRequest', 'isEditRequestWaiting']) {
         const w = headerSession();
@@ -232,21 +248,32 @@ check('reader_sdk_disconnect_updates_button_without_mode_switch', () => {
     assert.equal(w.aria, 'false');
 });
 
-check('fallback_lock_keeps_external_reason_separate_from_view_right', () => {
+check('header_request_matches_file_edit_without_stack', () => {
     const w = headerSession(), shell = G.DE.Views.CompactShell;
     delete w.main.stackDisableActions;
     shell.syncHeaderHint = () => {};
-    shell.applyEditingLock({disable: true, type: 'history'});
+    w.ctx.disconnected = true;
+    shell.applyEditingLock({disable: true, type: 'disconnect'});
+    assert.equal(itemState(w).disabled, true);
+    assert.equal(w.aria, 'true');
     assert.equal(w.header(), false);
     assert.equal(w.sent, 0);
     shell.applyEditingLock();
-    assert.equal(w.header(), false, 'an unrelated protection refresh must preserve the external lock');
+    assert.equal(w.header(), false, 'an unrelated protection refresh keeps the offline lock');
     assert.equal(w.sent, 0);
-    shell.applyEditingLock({disable: true, type: 'view'});
-    assert.equal(w.header(), true);
-    refuse(w, HOST_LIMIT);
-    shell.applyEditingLock({disable: false, type: 'history'});
-    assert.equal(w.header(), true);
+    shell.applyEditingLock({disable: true, type: 'review'});
+    assert.equal(w.header(), false, 'review preview does not override an active disconnect');
+    assert.equal(w.sent, 0);
+    w.ctx.disconnected = false;
+    for (const reason of ['view', 'review', 'preview']) {
+        shell.applyEditingLock({disable: true, type: reason});
+        assert.equal(itemState(w).disabled, false, reason);
+        assert.equal(w.aria, 'false', reason);
+        const sent = w.sent;
+        assert.equal(w.header(), true, reason);
+        assert.equal(w.sent, sent + 1);
+        refuse(w, HOST_LIMIT);
+    }
 });
 
 check('fallback_unlock_drops_released_surface_restrictions', () => {
